@@ -1,0 +1,15 @@
+.agents/locks/
+node_modules/
+dist/
+target/
+.DS_Store
+*.sqlite*
+.env
+
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.sqlite
+*.sqlite3

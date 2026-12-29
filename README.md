@@ -1,11 +1,68 @@
 # Tandem
 
-A collaborative workspace for humans and AI agents.
+A desktop workspace for working with multiple AI assistants side by side. Built with Rust, Tauri, Svelte, and SQLite.
 
-Tandem is a desktop application built around the idea that multiple agents should be able to work together in the same environment, rather than in separate chat windows.
+Tandem combines chat, agent terminals, handoffs, project tools, and a visual workspace. Use installed Codex, Antigravity, Claude, and Ollama CLIs, or configure a direct API provider.
 
-The existing prototype uses Rust, Tauri, Svelte and SQLite. Its areas of development include agent-to-agent handoffs, shared workspaces, provider integrations and explicit permission controls.
+## Platform status
 
-## Status
+| Platform | Status |
+| --- | --- |
+| Linux | Primary target. Native Unix CLI/PTY, Git workspace tools, Chrome discovery, desktop integrations, DEB and AppImage packaging. Build verification pending. |
+| macOS | Original target. Existing native functionality retained; regression build pending. |
+| Windows | Experimental desktop/API-chat target. CLI terminals, native CLI execution, scoped inspection, tool bridge, command runner and desktop capture are intentionally disabled until secure Windows equivalents are implemented. Build verification pending. |
 
-This repository is being set up. The existing application source has not been imported yet.
+Linux screenshot capture uses Spectacle or gnome-screenshot. X11 window anchors require wmctrl; Wayland uses manual anchors rather than bypassing compositor restrictions.
+
+## Build on Linux
+
+Install Node.js 22+, npm, a current stable Rust toolchain, and the Tauri 2 system prerequisites.
+
+Arch / CachyOS:
+
+```sh
+sudo pacman -S --needed base-devel webkit2gtk-4.1 libayatana-appindicator librsvg libxdo openssl
+npm ci
+npm run tauri dev
+```
+
+Ubuntu 24.04:
+
+```sh
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+npm ci
+npm run tauri dev
+```
+
+For production packages: `npm run tauri build -- --bundles deb,appimage`.
+
+On macOS install Xcode command-line tools. On Windows use the MSVC Rust toolchain, Microsoft C++ Build Tools and WebView2. Then run `npm ci` and `npm run tauri dev`.
+
+## Direct API chat
+
+Configure credentials and model IDs in the environment **before starting Tandem**. No API keys are stored in the database, frontend, or repository. The app takes credentials out of its environment at startup to prevent its child tools from inheriting them. Choose a configured provider in Chats and keep project access set to chat-only.
+
+| Provider | Credential | Model |
+| --- | --- | --- |
+| OpenAI | `OPENAI_API_KEY` | `TANDEM_OPENAI_MODEL` |
+| Anthropic | `ANTHROPIC_API_KEY` | `TANDEM_ANTHROPIC_MODEL` |
+| Gemini | `GEMINI_API_KEY` | `TANDEM_GEMINI_MODEL` |
+| OpenAI-compatible | `TANDEM_COMPATIBLE_API_KEY` | `TANDEM_COMPATIBLE_MODEL` |
+
+For the compatible API also set `TANDEM_COMPATIBLE_BASE_URL` to the API base, including its version prefix (e.g. `http://127.0.0.1:11434/v1` for a locally running compatible server). HTTP is restricted to loopback; remote endpoints require HTTPS. A loopback endpoint may omit its key.
+
+API chat is text-only in this first implementation, uses the existing external-provider confirmation, and does not provide CLI tools, browser access, or native session resumption. Responses are buffered rather than streamed; cancellation discards the result but may wait for the bounded request timeout. Compatible API requests are treated as external even when running on loopback. Restart Tandem after updating the configuration.
+
+## Development
+
+```sh
+npm ci
+npm run check
+npm test
+npm run build
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+```
+
+GitHub Actions builds Linux first-class packages, plus macOS and experimental Windows packages. Initial CI results are needed before claiming these builds are verified. The Rust lockfile is inherited from the original project and must be refreshed for the new HTTP dependency features when crates.io is reachable.
+
+Do not commit API credentials, local databases, or build output.
