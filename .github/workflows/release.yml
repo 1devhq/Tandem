@@ -1,0 +1,93 @@
+name: Publish Linux preview
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (for example, v0.1.0-alpha.2)'
+        required: true
+        default: 'v0.1.0-alpha.1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-preview-${{ inputs.tag || 'v0.1.0-alpha.1' }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev build-essential pkg-config patchelf
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
+      - name: Build Linux packages
+        run: npm run tauri build -- --bundles deb,appimage
+      - name: Collect verified build output
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          cp src-tauri/target/release/bundle/deb/*.deb release/
+          cp src-tauri/target/release/bundle/appimage/*.AppImage release/
+          cd release
+          sha256sum -- *.deb *.AppImage > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tandem-linux-release
+          path: release/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tandem-linux-release
+          path: release
+      - name: Publish GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || 'v0.1.0-alpha.1' }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]; then
+            echo "Release tag must use vX.Y.Z-alpha.N"
+            exit 1
+          fi
+          (cd release && sha256sum -c SHA256SUMS.txt)
+          if gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "This tag already has a release. Choose a new alpha tag."
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" release/* \
+            --repo "$GH_REPO" --target "$SOURCE_SHA" \
+            --title "Tandem $RELEASE_TAG — Linux preview" \
+            --prerelease \
+            --notes "Early Linux preview (x86_64). Includes AppImage and Debian packages, direct API chat, native CLI integration and workspace tools. Install the required system libraries if launching fails. Windows and macOS binaries are not included in this preview. Check SHA256SUMS.txt for the package hashes. Community testing and feedback are welcome."

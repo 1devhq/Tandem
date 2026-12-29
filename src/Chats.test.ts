@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import type {
   Chat,
@@ -295,6 +295,16 @@ function createChatHarness(opts?: {
 }
 
 describe('Conversation-first Tandem & Local Models (USER-003 + USER-004)', () => {
+  beforeEach(() => {
+    const values = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, String(value)),
+      removeItem: (key: string) => values.delete(key),
+      clear: () => values.clear(),
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
   it('moves the existing conversation and follows it to the destination', async () => {
     const user = userEvent.setup();
     const harness = createChatHarness();

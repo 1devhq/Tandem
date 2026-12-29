@@ -14,6 +14,12 @@ Tandem combines chat, agent terminals, handoffs, project tools, and a visual wor
 
 Linux screenshot capture uses Spectacle or gnome-screenshot. X11 window anchors require wmctrl; Wayland uses manual anchors rather than bypassing compositor restrictions.
 
+## Linux preview downloads
+
+The [GitHub Releases](https://github.com/1devhq/Tandem/releases) page is where tested x86_64 Linux preview packages will appear once the release workflow succeeds. Download the AppImage for a portable build or the DEB for Debian/Ubuntu. Check the supplied SHA256SUMS.txt before running a package.
+
+On Linux, mark an AppImage executable with `chmod +x Tandem*.AppImage`, then launch it. AppImage may require FUSE compatibility libraries.
+
 ## Build on Linux
 
 Install Node.js 22+, npm, a current stable Rust toolchain, and the Tauri 2 system prerequisites.
@@ -63,6 +69,6 @@ npm run build
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 ```
 
-GitHub Actions builds Linux first-class packages, plus macOS and experimental Windows packages. Initial CI results are needed before claiming these builds are verified. The Rust lockfile is inherited from the original project and must be refreshed for the new HTTP dependency features when crates.io is reachable.
+GitHub Actions builds Linux first-class packages, plus macOS and experimental Windows packages. Initial CI results are needed before claiming these builds are verified. The Rust lockfile includes the new HTTP dependencies and is checked in for reproducible builds.
 
 Do not commit API credentials, local databases, or build output.
