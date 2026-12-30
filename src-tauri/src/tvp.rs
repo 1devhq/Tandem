@@ -951,9 +951,18 @@ pub async fn toggle_tvp_overlay<R: Runtime>(
     .skip_taskbar(true)
     .focused(false)
     .position(pos_x, pos_y)
-    .inner_size(width, height)
-    .build()
-    .map_err(|e| format!("Unable to open visual overlay window: {e}"))?;
+    .inner_size(width, height);
+    let overlay = if let Some(dir) = crate::portable::data_dir() {
+        #[cfg(not(target_os = "macos"))]
+        let overlay = overlay.data_directory(dir.join("webview-overlay"));
+        #[cfg(target_os = "macos")]
+        let overlay = overlay.incognito(true);
+        overlay
+    } else {
+        overlay
+    };
+    let overlay = overlay.build()
+        .map_err(|e| format!("Unable to open visual overlay window: {e}"))?;
     let _ = overlay.set_ignore_cursor_events(true);
     Ok(true)
 }

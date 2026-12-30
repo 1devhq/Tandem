@@ -1,4 +1,4 @@
-name: Publish Linux preview
+name: Publish cross-platform preview
 
 on:
   push:
@@ -8,21 +8,41 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (for example, v0.1.0-alpha.2)'
+        description: 'New release tag (vX.Y.Z-alpha.N)'
         required: true
-        default: 'v0.1.0-alpha.1'
+        default: 'v0.1.0-alpha.2'
 
 permissions:
   contents: read
 
 concurrency:
-  group: linux-preview-${{ inputs.tag || 'v0.1.0-alpha.1' }}
+  group: tandem-preview-${{ inputs.tag || 'v0.1.0-alpha.2' }}
   cancel-in-progress: false
 
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux-x86_64
+            host: x86_64-unknown-linux-gnu
+            bundles: deb,appimage
+          - os: macos-15
+            platform: macos-silicon
+            host: aarch64-apple-darwin
+            bundles: app
+          - os: macos-15-intel
+            platform: macos-intel
+            host: x86_64-apple-darwin
+            bundles: app
+          - os: windows-latest
+            platform: windows-x86_64
+            host: x86_64-pc-windows-msvc
+            bundles: nsis
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,7 +52,14 @@ jobs:
           node-version: '22'
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
+      - name: Verify native target
+        shell: bash
+        env:
+          EXPECTED_HOST: ${{ matrix.host }}
+        run: |
+          rustc -vV | tr -d '\r' | grep -Fx "host: $EXPECTED_HOST"
       - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev build-essential pkg-config patchelf
@@ -41,20 +68,19 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
-      - name: Build Linux packages
-        run: npm run tauri build -- --bundles deb,appimage
-      - name: Collect verified build output
+      - name: Build native release
         shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p release
-          cp src-tauri/target/release/bundle/deb/*.deb release/
-          cp src-tauri/target/release/bundle/appimage/*.AppImage release/
-          cd release
-          sha256sum -- *.deb *.AppImage > SHA256SUMS.txt
+        env:
+          BUNDLES: ${{ matrix.bundles }}
+        run: npm run tauri build -- --bundles "$BUNDLES"
+      - name: Collect distribution formats
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: bash scripts/collect-release.sh "$PLATFORM"
       - uses: actions/upload-artifact@v4
         with:
-          name: tandem-linux-release
+          name: tandem-release-${{ matrix.platform }}
           path: release/
           if-no-files-found: error
 
@@ -66,12 +92,36 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: tandem-linux-release
+          pattern: tandem-release-*
+          merge-multiple: true
           path: release
-      - name: Publish GitHub prerelease
+      - name: Verify complete release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          for asset in \
+            Tandem-linux-x86_64 \
+            Tandem-linux-x86_64-portable \
+            Tandem-linux-x86_64-stationary.deb \
+            Tandem-linux-x86_64-portable.deb \
+            Tandem-linux-x86_64-stationary.AppImage \
+            Tandem-linux-x86_64-portable.AppImage \
+            Tandem-macos-silicon-stationary.dmg \
+            Tandem-macos-silicon-portable.dmg \
+            Tandem-macos-intel-stationary.dmg \
+            Tandem-macos-intel-portable.dmg \
+            Tandem-windows-x86_64-setup.exe \
+            Tandem-windows-x86_64-portable.exe; do
+            test -s "$asset"
+          done
+          test "$(find . -maxdepth 1 -type f | wc -l | tr -d ' ')" = 12
+          sha256sum -- * > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Publish complete GitHub prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag || 'v0.1.0-alpha.1' }}
+          RELEASE_TAG: ${{ inputs.tag || 'v0.1.0-alpha.2' }}
           GH_REPO: ${{ github.repository }}
           SOURCE_SHA: ${{ github.sha }}
         shell: bash
@@ -81,13 +131,22 @@ jobs:
             echo "Release tag must use vX.Y.Z-alpha.N"
             exit 1
           fi
-          (cd release && sha256sum -c SHA256SUMS.txt)
           if gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
             echo "This tag already has a release. Choose a new alpha tag."
             exit 1
           fi
+          cat > release-notes.md <<'NOTES'
+          Cross-platform Tandem alpha preview.
+
+          - Linux x86_64: installed DEB, extract-only portable DEB, stationary/portable AppImages, and bare executables.
+          - macOS: four DMGs, one each for Apple Silicon stationary/portable and Intel stationary/portable. Each contains an app bundle and bare executable. Copy portable items out of the mounted DMG before launch.
+          - Windows x86_64: NSIS setup executable and standalone portable executable. WebView2 is required; native CLI/terminal capabilities are not yet enabled.
+          - Stationary mode uses normal per-user application storage. Portable mode keeps Tandem's database, backups and browser profile in TandemData beside the executable or app. On macOS WebKit's temporary session preferences are not persisted.
+          - Native runtime libraries, OS permissions and separately installed AI providers may still be required. Packages are not publisher-signed or notarized.
+          - Verify SHA256SUMS.txt before installing. Builds and automated tests ran on native runners; this is not a claim of manual installation testing.
+          NOTES
           gh release create "$RELEASE_TAG" release/* \
             --repo "$GH_REPO" --target "$SOURCE_SHA" \
-            --title "Tandem $RELEASE_TAG — Linux preview" \
-            --prerelease \
-            --notes "Early Linux preview (x86_64). Includes AppImage and Debian packages, direct API chat, native CLI integration and workspace tools. Install the required system libraries if launching fails. Windows and macOS binaries are not included in this preview. Check SHA256SUMS.txt for the package hashes. Community testing and feedback are welcome."
+            --title "Tandem $RELEASE_TAG — Cross-platform preview" \
+            --draft --prerelease --notes-file release-notes.md
+          gh release edit "$RELEASE_TAG" --repo "$GH_REPO" --draft=false --prerelease

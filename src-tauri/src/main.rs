@@ -22,6 +22,14 @@ fn main() {
         return;
     }
     tandem::chat::api::initialize();
+    let portable = tandem::portable::data_dir();
+    let mut context = tauri::generate_context!();
+    if portable.is_some() {
+        // Construct the main webview after its portable data path is ready.
+        for window in &mut context.config_mut().app.windows {
+            window.create = false;
+        }
+    }
     let terminals = std::sync::Arc::new(tandem::Terminals::default());
     let browser = std::sync::Arc::new(tandem::BrowserManager::default());
     let chats = std::sync::Arc::new(tandem::chat::Chats::with_browser(browser.clone()));
@@ -44,8 +52,11 @@ fn main() {
                     .cancel_all();
             }
         })
-        .setup(|app| {
-            let dir = app.path().app_data_dir()?;
+        .setup(move |app| {
+            let dir = match &portable {
+                Some(path) => path.clone(),
+                None => app.path().app_data_dir()?,
+            };
             let mut builder = std::fs::DirBuilder::new();
             builder.recursive(true);
             #[cfg(unix)]
@@ -60,9 +71,19 @@ fn main() {
                     .select(std::path::Path::new(&path));
             }
             app.manage(db);
+            if portable.is_some() {
+                for config in &app.config().app.windows {
+                    let window = tauri::WebviewWindowBuilder::from_config(app.handle(), config)?;
+                    #[cfg(not(target_os = "macos"))]
+                    let window = window.data_directory(dir.join("webview"));
+                    #[cfg(target_os = "macos")]
+                    let window = window.incognito(true);
+                    window.build()?;
+                }
+            }
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Unable to start Tandem")
         .run(move |_, event| {
             if matches!(event, tauri::RunEvent::Exit) {

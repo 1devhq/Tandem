@@ -14,27 +14,39 @@ Tandem combines chat, agent terminals, handoffs, project tools, and a visual wor
 
 Linux screenshot capture uses Spectacle or gnome-screenshot. X11 window anchors require wmctrl; Wayland uses manual anchors rather than bypassing compositor restrictions.
 
-## Linux preview downloads
+## Downloads and release formats
 
-The [GitHub Releases](https://github.com/1devhq/Tandem/releases) page is where tested x86_64 Linux preview packages will appear once the release workflow succeeds. Download the AppImage for a portable build or the DEB for Debian/Ubuntu. Check the supplied SHA256SUMS.txt before running a package.
+The [GitHub Releases](https://github.com/1devhq/Tandem/releases) page hosts cross-platform alpha builds after the native build/test matrix succeeds. The previous Linux-only alpha remains available.
 
-On Linux, mark an AppImage executable with `chmod +x Tandem*.AppImage`, then launch it. AppImage may require FUSE compatibility libraries.
+| Platform | Stationary (normal per-user storage) | Portable (local TandemData folder) |
+| --- | --- | --- |
+| Linux x86_64 | DEB, AppImage, native executable | Extract-only DEB, AppImage, native executable |
+| macOS Apple Silicon | Silicon stationary DMG | Silicon portable DMG |
+| macOS Intel | Intel stationary DMG | Intel portable DMG |
+| Windows x86_64 | NSIS setup EXE | Standalone EXE |
 
-## Windows preview
+Each macOS DMG includes an app bundle and the corresponding bare Unix executable. The portable DMGs **must be copied to a writable folder before launching**, rather than running from the read-only disk image. Stationary DMGs include an Applications shortcut.
 
-Windows 10/11 x64 builds are produced by [Tandem build](https://github.com/1devhq/Tandem/actions/workflows/build.yml). Open a successful run and download the `tandem-windows-latest` artifact, extract the ZIP, and run the NSIS installer. These are experimental unsigned builds; verify the run and source before installing. Direct API chat is supported; native CLI and terminal capabilities remain disabled pending Windows-specific process isolation and cancellation.
+### Linux
 
-To build locally in PowerShell (Node.js 22+, Rust MSVC, Microsoft C++ Build Tools and WebView2 required):
+Install the stationary DEB with your package manager. For AppImages and bare executables, set the executable permission using `chmod +x <filename>`. The generic executable requires the system Tauri/WebKitGTK libraries. AppImage may need FUSE compatibility libraries.
 
-```powershell
-npm ci
-npm run check
-npm test
-cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
-npm run tauri build -- --bundles nsis
+To use the portable DEB without installing it:
+
+```sh
+dpkg-deb -x Tandem-linux-x86_64-portable.deb ./TandemPortable
+./TandemPortable/opt/tandem-portable/tandem-portable
 ```
 
-The installer is generated under `src-tauri/target/release/bundle/nsis/`.
+### Portable mode
+
+A file or app bundle named `-portable` (or ` Portable.app` on macOS), or launched with the `--portable` flag, uses a sibling `TandemData` directory for the SQLite database, backups and isolated browser profile. Keep this directory with the portable application. On Linux and Windows the main webview's storage is also placed there; on macOS the portable webview uses a temporary session, so preferences held only in localStorage do not persist. External AI CLI installations and authentication are not bundled or relocated.
+
+Portable builds do not remove the need for compatible OS runtime libraries. Windows requires WebView2; native Windows CLI and terminal capabilities are still disabled. These are experimental unsigned/unnotarized builds. Verify `SHA256SUMS.txt` before installing.
+
+### Publishing
+
+The [cross-platform release workflow](https://github.com/1devhq/Tandem/actions/workflows/release.yml) runs native tests and packaging for Linux x86_64, Apple Silicon, Intel macOS and Windows x86_64. Run it manually on main with a new alpha tag for subsequent releases. It publishes only once all 12 expected assets and their checksums are present.
 
 ## Build on Linux
 
@@ -85,6 +97,6 @@ npm run build
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 ```
 
-GitHub Actions builds Linux first-class packages, plus macOS and experimental Windows packages. Initial CI results are needed before claiming these builds are verified. The Rust lockfile includes the new HTTP dependencies and is checked in for reproducible builds.
+GitHub Actions builds and tests Linux, macOS and experimental Windows packages. Check the release workflow for platform verification status. The Rust lockfile includes the new HTTP dependencies and is checked in for reproducible builds.
 
 Do not commit API credentials, local databases, or build output.
