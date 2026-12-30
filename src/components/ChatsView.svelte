@@ -115,9 +115,20 @@
     return Array.from(ids);
   });
 
+  // Keep historical participants in the context pane, but only offer usable
+  // providers in the composer. Retain selected offline targets to preserve drafts.
+  const composerParticipantIds = $derived.by(() => {
+    if (!chat) return [];
+    const ids = new Set(chatParticipantIds);
+    for (const p of store.providers) {
+      if (p.available && !p.local) ids.add(p.id);
+    }
+    return [...ids].filter((id) => store.providerMap[id]?.available === true || chat?.draftTargets.includes(id));
+  });
+
   const addableProviders = $derived.by(() => {
     if (!chat) return [];
-    return store.providers.filter((p) => !chat.participants.includes(p.id));
+    return store.providers.filter((p) => p.available && !chat.participants.includes(p.id));
   });
 
   const hasBusyTurns = $derived(
@@ -203,7 +214,7 @@
   const mentionSuggestions = $derived.by((): Participant[] => {
     if (activeMentionQuery === null || !chat) return [];
     return store.providers.filter((p) => {
-      if (chat.localOnly && !p.local) return false;
+      if (!p.available || (chat.localOnly && !p.local)) return false;
       if (activeMentionQuery === '') return true;
       return (
         p.name.toLowerCase().includes(activeMentionQuery) ||
@@ -1551,7 +1562,7 @@
 
         <div class="composer-bar">
           <div class="composer-pills">
-            {#each chatParticipantIds as pid (pid)}
+            {#each composerParticipantIds as pid (pid)}
               <button
                 type="button"
                 class={[

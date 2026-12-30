@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection, OptionalExtension, Row};
+use rusqlite::{backup::{Backup, StepResult}, params, Connection, OpenFlags, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
@@ -89,6 +89,8 @@ fn validate_backup_filename(name: &str) -> Result<String, String> {
         || trimmed.contains('/')
         || trimmed.contains('\\')
         || trimmed.contains("..")
+        || trimmed.contains(':')
+        || trimmed.contains('\0')
         || !trimmed.ends_with(".sqlite3")
     {
         return Err("Invalid backup filename.".into());
@@ -264,6 +266,11 @@ impl Store {
     }
 
     pub fn create_backup(&self) -> Result<DbBackupInfo, String> {
+        let db = self.connection()?;
+        self.create_backup_locked(&db)
+    }
+
+    fn create_backup_locked(&self, db: &Connection) -> Result<DbBackupInfo, String> {
         let dir = backups_dir_for(&self.path);
         std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create backup folder: {e}"))?;
         let stamp = OffsetDateTime::now_utc()
@@ -271,14 +278,11 @@ impl Store {
                 "[year][month][day]-[hour][minute][second]"
             ))
             .unwrap_or_else(|_| "manual".into());
-        let filename = format!("handoffs-{stamp}.sqlite3");
+        let filename = format!("handoffs-{stamp}-{}.sqlite3", uuid::Uuid::new_v4());
         let dest = dir.join(&filename);
         let escaped = dest.to_string_lossy().replace('\'', "''");
-        {
-            let db = self.connection()?;
-            db.execute_batch(&format!("VACUUM INTO '{escaped}';"))
-                .map_err(|e| format!("Backup failed: {e}"))?;
-        }
+        db.execute_batch(&format!("VACUUM INTO '{escaped}';"))
+            .map_err(|e| format!("Backup failed: {e}"))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -333,7 +337,7 @@ impl Store {
         }
         // Verify backup integrity before touching live database.
         {
-            let probe = Connection::open(&source)
+            let probe = Connection::open_with_flags(&source, OpenFlags::SQLITE_OPEN_READ_ONLY)
                 .map_err(|e| format!("Cannot open backup for verification: {e}"))?;
             let msg: String = probe
                 .query_row("PRAGMA integrity_check;", [], |row| row.get(0))
@@ -342,28 +346,34 @@ impl Store {
                 return Err(format!("Backup failed integrity check: {msg}"));
             }
         }
-        // Save a safety backup of the current live DB first.
-        let _ = self.create_backup();
-        {
-            let mut db = self.connection()?;
-            let temp = self.path.with_extension("restore.tmp");
+        // Never rename over an open SQLite database: Windows refuses this,
+        // and on Unix other connections could keep using the old inode.
+        // Stage and migrate a private copy; SQLite's backup API commits the
+        // replacement transaction atomically on the already-open live connection.
+        let temp = self.path.with_extension(format!("restore-{}.tmp", uuid::Uuid::new_v4()));
+        let result = (|| {
             std::fs::copy(&source, &temp)
                 .map_err(|e| format!("Cannot stage backup restore: {e}"))?;
-            let new_conn = Connection::open(&temp)
+            let staged = Connection::open(&temp)
                 .map_err(|e| format!("Cannot open staged restore database: {e}"))?;
-            crate::chat::migrate(&new_conn)
+            crate::chat::migrate(&staged)
                 .map_err(|e| format!("Migration check failed on backup: {e}"))?;
-            crate::tasks::migrate(&new_conn)
+            crate::tasks::migrate(&staged)
                 .map_err(|e| format!("Task migration check failed on backup: {e}"))?;
-            crate::tvp::migrate(&new_conn)
+            crate::tvp::migrate(&staged)
                 .map_err(|e| format!("TVP migration check failed on backup: {e}"))?;
-            drop(new_conn);
-            std::fs::rename(&temp, &self.path)
-                .map_err(|e| format!("Cannot swap restored database into place: {e}"))?;
-            let reopened = Connection::open(&self.path)
-                .map_err(|e| format!("Cannot reopen restored database: {e}"))?;
-            *db = reopened;
-        }
+            let mut db = self.connection()?;
+            self.create_backup_locked(&db)?;
+            let backup = Backup::new(&staged, &mut db)
+                .map_err(|e| format!("Cannot start database restore: {e}"))?;
+            match backup.step(-1).map_err(|e| format!("Database restore failed: {e}"))? {
+                StepResult::Done => Ok(()),
+                _ => Err("Database is busy. Restore rolled back; retry when idle.".to_string()),
+            }
+        })();
+        // Connections and backup transaction are dropped before cleanup.
+        let _ = std::fs::remove_file(&temp);
+        result?;
         self.integrity_check()
     }
 }
@@ -401,6 +411,9 @@ mod tests {
         assert!(backup.size_bytes > 0);
         assert_eq!(store.list_backups().unwrap().len(), 1);
         assert!(store.restore_backup("../escape.sqlite3").is_err());
+        assert!(store.restore_backup("db:stream.sqlite3").is_err());
+        let second = store.create_backup().unwrap();
+        assert_ne!(backup.filename, second.filename);
 
         store
             .save_app_settings(r#"{"appearance.theme":"dark"}"#)

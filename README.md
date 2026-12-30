@@ -20,7 +20,7 @@ The [GitHub Releases](https://github.com/1devhq/Tandem/releases) page is where t
 
 On Linux, mark an AppImage executable with `chmod +x Tandem*.AppImage`, then launch it. AppImage may require FUSE compatibility libraries.
 
-## Build on Linux
+## Windows preview\n\nWindows 10/11 x64 builds are produced by [Tandem build](https://github.com/1devhq/Tandem/actions/workflows/build.yml). Open a successful run and download the `tandem-windows-latest` artifact, extract the ZIP, and run the NSIS installer. These are experimental unsigned builds; verify the run and source before installing. Direct API chat is supported; native CLI and terminal capabilities remain disabled pending Windows-specific process isolation and cancellation.\n\nTo build locally in PowerShell (Node.js 22+, Rust MSVC, Microsoft C++ Build Tools and WebView2 required):\n\n```powershell\nnpm ci\nnpm run check\nnpm test\ncargo test --locked --manifest-path src-tauri/Cargo.toml --lib\nnpm run tauri build -- --bundles nsis\n```\n\nThe installer is generated under `src-tauri/target/release/bundle/nsis/`.\n\n## Build on Linux
 
 Install Node.js 22+, npm, a current stable Rust toolchain, and the Tauri 2 system prerequisites.
 

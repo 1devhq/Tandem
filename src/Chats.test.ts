@@ -320,6 +320,18 @@ describe('Conversation-first Tandem & Local Models (USER-003 + USER-004)', () =>
     expect(screen.getByText(/Suggest moving token refresh/i)).toBeInTheDocument();
   });
 
+  it('shows newly configured providers in the composer and hides unavailable unselected ones', async () => {
+    const harness = createChatHarness({providers: [
+      {id: 'codex', name: 'Codex', runtime: 'codex', model: null, available: false, reason: 'Unavailable', local: false},
+      {id: 'gemini', name: 'Gemini', runtime: 'agy', model: null, available: true, reason: null, local: false},
+      {id: 'claude', name: 'Claude', runtime: 'claude', model: null, available: true, reason: null, local: false},
+    ]});
+    render(App, { props: { backend: harness.backend } });
+    expect(await screen.findByTestId('chat-target-claude')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-target-gemini')).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-target-codex')).not.toBeInTheDocument();
+  });
+
   it('selects a cached Codex model and only its supported reasoning levels', async () => {
     const user = userEvent.setup();
     const harness = createChatHarness({providers: [

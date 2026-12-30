@@ -11,7 +11,8 @@ fn invoke(window: &WebviewWindow<MockRuntime>, cmd: &str, body: Value) -> Result
             cmd: cmd.into(),
             callback: CallbackFn(0),
             error: CallbackFn(1),
-            url: "tauri://localhost".parse().unwrap(),
+            url: if cfg!(windows) { "http://tauri.localhost" } else { "tauri://localhost" }
+                .parse().unwrap(),
             body: body.into(),
             headers: Default::default(),
             invoke_key: INVOKE_KEY.into(),
@@ -116,14 +117,16 @@ fn terminal_ipc_rejects_unselected_paths_and_stale_or_oversized_writes() {
         .build()
         .unwrap();
     assert_eq!(invoke(&w, "get_workspace", json!({})), Ok(Value::Null));
-    let start = json!({"agent":"codex","workspace":"/","cols":80,"rows":24});
+    let dir = tempfile::tempdir().unwrap();
+    let workspace = dir.path().canonicalize().unwrap().to_str().unwrap().to_owned();
+    let start = json!({"agent":"codex","workspace":workspace,"cols":80,"rows":24});
     assert!(invoke(&w, "start_session", start.clone())
         .unwrap_err()
         .as_str()
         .unwrap()
         .contains("project"));
-    state.select(std::path::Path::new("/")).unwrap();
-    assert_eq!(invoke(&w, "get_workspace", json!({})), Ok(json!("/")));
+    let selected = state.select(dir.path()).unwrap();
+    assert_eq!(invoke(&w, "get_workspace", json!({})), Ok(json!(selected)));
     assert!(invoke(&w, "start_session", start)
         .unwrap_err()
         .as_str()
