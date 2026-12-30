@@ -21,6 +21,13 @@ fn main() {
         }
         return;
     }
+    if let Some(result) = tandem::setup::run_if_requested() {
+        if let Err(error) = result {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     tandem::chat::api::initialize();
     let portable = tandem::portable::data_dir();
     let mut context = tauri::generate_context!();

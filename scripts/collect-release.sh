@@ -20,10 +20,10 @@ case "$platform" in
         binary="$target/tandem"
         deb=$(one_file "$target"/bundle/deb/*.deb)
         image=$(one_file "$target"/bundle/appimage/*.AppImage)
-        install -m 755 "$binary" release/Tandem-linux-x86_64
+        install -m 755 "$binary" release/Tandem-linux-x86_64-setup
         install -m 755 "$binary" release/Tandem-linux-x86_64-portable
         cp "$deb" release/Tandem-linux-x86_64-stationary.deb
-        install -m 755 "$image" release/Tandem-linux-x86_64-stationary.AppImage
+        install -m 755 "$image" release/Tandem-linux-x86_64-setup.AppImage
         install -m 755 "$image" release/Tandem-linux-x86_64-portable.AppImage
 
         # A portable DEB is an extract-only archive, not a system-wide installer.
@@ -55,9 +55,12 @@ case "$platform" in
                 printf '%s\n' 'Copy Tandem Portable.app OR tandem-portable to a writable folder before launching. TandemData is created beside it.' > "$folder/PORTABLE.txt"
             else
                 ditto "$app" "$folder/Tandem.app"
-                install -m 755 "$binary" "$folder/tandem"
+                pkgbuild --component "$app" --install-location /Applications "$folder/Tandem Installer.pkg"
+                pkgutil --payload-files "$folder/Tandem Installer.pkg" > "$stage/pkg-payload.txt"
+                test -s "$stage/pkg-payload.txt"
+                install -m 755 "$binary" "$folder/tandem-setup"
                 ln -s /Applications "$folder/Applications"
-                printf '%s\n' 'Drag Tandem.app into Applications, or copy tandem to a directory of your choice. Both use normal macOS application data.' > "$folder/INSTALL.txt"
+                printf '%s\n' 'Open Tandem Installer.pkg (or run tandem-setup) to install Tandem into Applications. Alternatively drag Tandem.app into Applications.' > "$folder/INSTALL.txt"
             fi
             hdiutil create -volname "Tandem $mode" -srcfolder "$folder" -format UDZO -ov "release/Tandem-$platform-$mode.dmg"
             hdiutil verify "release/Tandem-$platform-$mode.dmg"

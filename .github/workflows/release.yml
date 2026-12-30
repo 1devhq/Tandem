@@ -10,13 +10,13 @@ on:
       tag:
         description: 'New release tag (vX.Y.Z-alpha.N)'
         required: true
-        default: 'v0.1.0-alpha.2'
+        default: 'v0.1.0-alpha.3'
 
 permissions:
   contents: read
 
 concurrency:
-  group: tandem-preview-${{ inputs.tag || 'v0.1.0-alpha.2' }}
+  group: tandem-preview-${{ inputs.tag || 'v0.1.0-alpha.3' }}
   cancel-in-progress: false
 
 jobs:
@@ -101,11 +101,11 @@ jobs:
           set -euo pipefail
           cd release
           for asset in \
-            Tandem-linux-x86_64 \
+            Tandem-linux-x86_64-setup \
             Tandem-linux-x86_64-portable \
             Tandem-linux-x86_64-stationary.deb \
             Tandem-linux-x86_64-portable.deb \
-            Tandem-linux-x86_64-stationary.AppImage \
+            Tandem-linux-x86_64-setup.AppImage \
             Tandem-linux-x86_64-portable.AppImage \
             Tandem-macos-silicon-stationary.dmg \
             Tandem-macos-silicon-portable.dmg \
@@ -121,7 +121,7 @@ jobs:
       - name: Publish complete GitHub prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag || 'v0.1.0-alpha.2' }}
+          RELEASE_TAG: ${{ inputs.tag || 'v0.1.0-alpha.3' }}
           GH_REPO: ${{ github.repository }}
           SOURCE_SHA: ${{ github.sha }}
         shell: bash
@@ -138,8 +138,8 @@ jobs:
           cat > release-notes.md <<'NOTES'
           Cross-platform Tandem alpha preview.
 
-          - Linux x86_64: installed DEB, extract-only portable DEB, stationary/portable AppImages, and bare executables.
-          - macOS: four DMGs, one each for Apple Silicon stationary/portable and Intel stationary/portable. Each contains an app bundle and bare executable. Copy portable items out of the mounted DMG before launch.
+          - Linux x86_64: DEB installer, native executable setup, AppImage setup, and three matching portable formats. The Linux setups install into the current user's application menu.
+          - macOS: four DMGs, one each for Apple Silicon stationary/portable and Intel stationary/portable. Stationary DMGs contain an Apple Installer PKG, native setup launcher and app bundle; portable DMGs contain the app bundle and bare executable. Copy portable items out of the mounted DMG before launch.
           - Windows x86_64: NSIS setup executable and standalone portable executable. WebView2 is required; native CLI/terminal capabilities are not yet enabled.
           - Stationary mode uses normal per-user application storage. Portable mode keeps Tandem's database, backups and browser profile in TandemData beside the executable or app. On macOS WebKit's temporary session preferences are not persisted.
           - Native runtime libraries, OS permissions and separately installed AI providers may still be required. Packages are not publisher-signed or notarized.

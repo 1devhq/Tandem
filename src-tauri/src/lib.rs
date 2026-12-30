@@ -2,6 +2,7 @@ pub mod browser;
 pub mod chat;
 pub mod dev;
 pub mod portable;
+pub mod setup;
 #[cfg(unix)]
 mod pty;
 #[cfg(windows)]

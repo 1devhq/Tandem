@@ -18,18 +18,18 @@ Linux screenshot capture uses Spectacle or gnome-screenshot. X11 window anchors 
 
 The [GitHub Releases](https://github.com/1devhq/Tandem/releases) page hosts cross-platform alpha builds after the native build/test matrix succeeds. The previous Linux-only alpha remains available.
 
-| Platform | Stationary (normal per-user storage) | Portable (local TandemData folder) |
+| Platform | Stationary (setup/install) | Portable (local TandemData folder) |
 | --- | --- | --- |
-| Linux x86_64 | DEB, AppImage, native executable | Extract-only DEB, AppImage, native executable |
+| Linux x86_64 | DEB installer, AppImage setup, native setup executable | Extract-only DEB, AppImage, native executable |
 | macOS Apple Silicon | Silicon stationary DMG | Silicon portable DMG |
 | macOS Intel | Intel stationary DMG | Intel portable DMG |
 | Windows x86_64 | NSIS setup EXE | Standalone EXE |
 
-Each macOS DMG includes an app bundle and the corresponding bare Unix executable. The portable DMGs **must be copied to a writable folder before launching**, rather than running from the read-only disk image. Stationary DMGs include an Applications shortcut.
+Each stationary macOS DMG contains an Apple Installer PKG, a native setup launcher, Tandem.app, and an Applications shortcut. Open the PKG or run tandem-setup to install. Each portable DMG contains the portable app bundle and bare executable; **copy these to a writable folder before launching**, rather than running from the read-only disk image.
 
 ### Linux
 
-Install the stationary DEB with your package manager. For AppImages and bare executables, set the executable permission using `chmod +x <filename>`. The generic executable requires the system Tauri/WebKitGTK libraries. AppImage may need FUSE compatibility libraries.
+Install the stationary DEB with your package manager. The stationary AppImage and bare native setup executable ask for confirmation, then install Tandem for your user and create an application-menu shortcut. No root access is required. For AppImages and executables, set the executable permission using `chmod +x <filename>`. The generic executable requires system Tauri/WebKitGTK libraries; AppImage may need FUSE compatibility libraries. Portable variants run directly and do not install.
 
 To use the portable DEB without installing it:
 
